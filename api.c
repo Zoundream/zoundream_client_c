@@ -138,6 +138,30 @@ void parse_response(ApiResponse* api_response) {
     cJSON_Delete(parsed_json);
 }
 
+/* An API key has usage limits (see the Cry Translation API documentation). Over one of them the
+ * server refuses the request with HTTP 429 (a limit that resets: retry after the given seconds) or
+ * with HTTP 403 and an "error" message (a limit that does not reset). Returns 1 when the response
+ * is one of these refusals, and fills in the server's message and the seconds to wait.
+ */
+static int parse_usage_limit_refusal(long http_code, ApiResponse* api_response) {
+    if (http_code != 429 && http_code != 403) return 0;
+
+    cJSON* parsed_json = cJSON_Parse(response.memory);
+    const cJSON* error = cJSON_GetObjectItemCaseSensitive(parsed_json, "error");
+    const cJSON* retry_after = cJSON_GetObjectItemCaseSensitive(parsed_json, "retryAfter");
+
+    // A 403 without an "error" message is an authentication failure, not a usage limit
+    int is_usage_limit = http_code == 429 || cJSON_IsString(error);
+    if (is_usage_limit) {
+        snprintf(api_response->server_error, sizeof(api_response->server_error), "%s",
+                 cJSON_IsString(error) ? error->valuestring : "too many requests");
+        api_response->retry_after_seconds = cJSON_IsNumber(retry_after) ? retry_after->valueint : 0;
+    }
+
+    cJSON_Delete(parsed_json);
+    return is_usage_limit;
+}
+
 
 /* ------------------------------ Exported functions ----------------------------------- */
 
@@ -158,6 +182,8 @@ int api_init(const char* endpoint_url, const char* api_key, const char* user_id)
     // Make the user id unique for each run by appending a millisecond timestamp, so that user
     // collisions are impossible while all traffic from one tool remains filterable by its base id.
     // IMPORTANT: this is only for testing and in production the user ID must be unique and stable.
+    // Every run is therefore a new device for the server, and the number of devices an API key
+    // can use is one of its usage limits (see the Cry Translation API documentation).
     struct timespec now;
     clock_gettime(CLOCK_REALTIME, &now);
     long long run_id = (long long) now.tv_sec * 1000 + now.tv_nsec / 1000000;
@@ -220,6 +246,8 @@ void api_send_audio(int16_t* audio, int sample_rate, uint32_t timestamp, ApiResp
     api_response->answer = AnswerUnknown;
     api_response->reason = ReasonUnknown;
     api_response->request_failed = 0;
+    api_response->server_error[0] = 0;
+    api_response->retry_after_seconds = 0;
 
     wait_for_send_slot();
 
@@ -266,6 +294,21 @@ void api_send_audio(int16_t* audio, int sample_rate, uint32_t timestamp, ApiResp
     // on regardless).
     long http_code = 0;
     curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &http_code);
+
+    // Over a usage limit every following request is refused too (until the limit resets, if it
+    // does), so this is reported to stop the run rather than retried.
+    if (parse_usage_limit_refusal(http_code, api_response)) {
+        zc_log("The API key reached a usage limit (HTTP %ld): %s", http_code, api_response->server_error);
+        if (api_response->retry_after_seconds > 0) {
+            zc_log("Wait at least %d seconds before sending again.", api_response->retry_after_seconds);
+        } else {
+            zc_log("This limit does not reset: sending again will not help.");
+        }
+        zc_log("Contact Zoundream about it.");
+        api_response->reason = ReasonUsageLimit;
+        return;
+    }
+
     if (http_code == 401 || http_code == 403) {
         zc_log("Authentication failed (HTTP %ld): %s", http_code, response.memory);
         zc_log("Check your API key.");
@@ -309,6 +352,7 @@ const char* api_reason_name(Reason reason) {
         case ReasonActivationExpired: return "activation expired";
         case ReasonCryTranslated: return "cry translated";
         case ReasonAuthFailed: return "authentication failed";
+        case ReasonUsageLimit: return "usage limit reached";
         default: return "unknown";
     }
 }

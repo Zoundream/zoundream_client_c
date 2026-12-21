@@ -7,6 +7,7 @@
 
 #define API_KEY "your-api-key" // change this to the API key that we assigned to your company
 #define TEST_USER_ID "choose-an-user-id" // you can use any value here, but it should be unique for each individual simulated device.
+                                         // Every new user id counts as a new device for the usage limits of your API key.
 
 /* -------------------------------------------------------------------------------------------------- */
 
@@ -17,6 +18,10 @@
 // failure, 2: usage/bad file) so callers (e.g. run_cries.sh) can detect it specifically and abort
 // immediately instead of continuing to send audio that will never be accepted.
 #define EXIT_AUTH_FAILED 3
+
+// Process exit code used when the server refuses a request because the API key reached one of its
+// usage limits (HTTP 429, or HTTP 403 with an "error" message). The log shows the server's message.
+#define EXIT_USAGE_LIMIT 5
 
 /* The possible states of an activation */
 typedef enum {
@@ -46,7 +51,8 @@ typedef enum {
     ReasonTimestampOutOfSequence = 6,
     ReasonActivationExpired = 7,
     ReasonCryTranslated = 8,
-    ReasonAuthFailed = 9      // Set locally (not by the server) when a request is rejected with HTTP 401/403
+    ReasonAuthFailed = 9,     // Set locally (not by the server) when a request is rejected with HTTP 401/403
+    ReasonUsageLimit = 10     // Set locally (not by the server) when the API key reached a usage limit (HTTP 429, or 403 with an "error" message)
 } Reason;
 
 typedef struct {
@@ -55,6 +61,8 @@ typedef struct {
    Reason reason;  // the reason for the answer (if phase is PhaseDone, otherwise needs to be ignored)
    int request_failed; // non-zero when the request itself failed (network error, or an HTTP error
                        // with no understandable body) rather than the server answering something
+   char server_error[128];  // when reason is ReasonUsageLimit: the server's "error" message, which says which limit was reached
+   int retry_after_seconds; // when reason is ReasonUsageLimit: seconds to wait before sending again (0 if the limit does not reset)
 } ApiResponse ;
 
 int api_init(const char* endpoint, const char* api_key, const char* user_id);

@@ -29,6 +29,7 @@ int main(int argc, char **argv)
         case RunTooShort: return 2;
         case RunAuthFailed: return EXIT_AUTH_FAILED;
         case RunNetworkError: return 4;
+        case RunUsageLimit: return EXIT_USAGE_LIMIT;
         default: return 1;
     }
 }
