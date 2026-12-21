@@ -215,7 +215,8 @@ static void start_run()
     // Copies for the worker, so the UI buffers are never read from another thread.
     // The user id is derived from the API key: its first 3 characters are the base id
     // (so all traffic from this tool can be filtered by it) and api_init appends a
-    // millisecond timestamp for uniqueness.
+    // millisecond timestamp for uniqueness. So every file is a new device for the
+    // usage limits of the API key.
     std::string endpoint = selected_endpoint();
     std::string api_key = app.api_key;
     std::string base_user_id = api_key.substr(0, std::min<size_t>(3, api_key.size()));
@@ -254,6 +255,7 @@ static void start_run()
 
             if (app.stop_requested) break;
             if (result == RunAuthFailed) break; // every request would keep failing
+            if (result == RunUsageLimit) break; // so would every request of the next files
         }
         app.batch_done = true;
         app.running = false;
@@ -350,6 +352,7 @@ static void entry_status(const FileEntry& entry, std::string* text, ImVec4* colo
             break;
         case RunNetworkError: *text = "network error"; *color = red; break;
         case RunAuthFailed: *text = "authentication failed"; *color = red; break;
+        case RunUsageLimit: *text = "usage limit reached"; *color = red; break;
         case RunInitFailed: *text = "network setup failed"; *color = red; break;
         case RunCancelled: *text = "stopped"; *color = gray; break;
     }
@@ -425,16 +428,19 @@ static void draw_summary_line()
     }
 
     int translated = 0, played = 0;
-    bool auth_failed = false, stopped = false;
+    bool auth_failed = false, usage_limit = false, stopped = false;
     for (const FileEntry& entry : app.files) {
         if (entry.state != FileEntry::Done) continue;
         played++;
         if (!entry.translations.empty()) translated++;
         if (entry.result == RunAuthFailed) auth_failed = true;
+        if (entry.result == RunUsageLimit) usage_limit = true;
         if (entry.result == RunCancelled) stopped = true;
     }
     if (auth_failed) {
         ImGui::TextColored(red, "Authentication failed - check your API key.");
+    } else if (usage_limit) {
+        ImGui::TextColored(red, "The API key reached a usage limit - see the log and contact Zoundream.");
     } else {
         ImGui::TextColored(translated > 0 ? green : gray, "Finished%s: %d/%d files translated.",
                            stopped ? " (stopped early)" : "", translated, played);

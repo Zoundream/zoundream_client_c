@@ -20,7 +20,8 @@ typedef enum {
     RunCancelled = 4,    // the run was stopped through the should_stop callback
     RunBadFormat = 5,    // the audio file is not an accepted format (WAV, 1 channel, 8 or 16 KHz)
     RunTooShort = 6,     // the audio file is shorter than MIN_AUDIO_SECONDS
-    RunNetworkError = 7  // MAX_REQUEST_FAILURES requests in a row failed (endpoint unreachable or broken)
+    RunNetworkError = 7, // MAX_REQUEST_FAILURES requests in a row failed (endpoint unreachable or broken)
+    RunUsageLimit = 8    // the API key reached one of its usage limits (HTTP 429, or 403 with an "error" message)
 } RunResult;
 
 typedef struct {

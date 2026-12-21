@@ -25,8 +25,10 @@ The WAV reader ([dr_wav](https://github.com/mackron/dr_libs)) and the JSON parse
 Once you have installed these packages, run the `./build.sh` script and it should build the `zoundream_client` application.
 
 You will also need to change the `API_KEY` defined in the `api.h` header to the API key we provided to you together with this sample.
+The API key is for testing only, and it has usage limits (see the Cry Translation API documentation).
 You may also change the `TEST_USER_ID` to any value you like, for example to differentiate separate test runs.
 A millisecond timestamp is appended to it on every run, so each run is seen by the server as a separate device.
+Every run therefore counts as a new device for the usage limits of your API key: keep test runs to what you need.
 
 ## Running
 
@@ -52,6 +54,7 @@ The exit code tells how the run ended:
 - `2`: the audio file could not be opened, is not an accepted format, or is too short
 - `3`: the server rejected the API key (check that the key is the one assigned to you, and that it is used with the endpoint it was issued for)
 - `4`: the endpoint could not be reached (5 requests in a row failed)
+- `5`: the API key reached a usage limit (the log shows the server's message; contact Zoundream)
 
 We have likely provided together with this example code a set of reference audio files that you can use for testing.
 
@@ -64,6 +67,9 @@ To use it:
 2. enter the API key we provided to you (it is not necessary to change `api.h` for the GUI)
 3. add WAV files with "Add files...", or by dropping them onto the window (or onto the executable)
 4. press "Start": the files are processed one after the other, with progress and result for each one
+
+Each file is processed as a new device and starts at least one cry session, so large or repeated batches use up the usage limits of your API key.
+If a limit is reached, the batch stops and the log shows the server's message.
 
 The log of the run can be saved with "Save log...", which is useful to send to us when reporting a problem.
 The GUI does not save any settings: the endpoint and API key need to be entered every time it is started.

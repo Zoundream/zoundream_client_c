@@ -84,6 +84,10 @@ RunResult client_run(const RunOptions* options, const RunCallbacks* callbacks)
             result = RunAuthFailed;
             break;
         }
+        if (api_response.reason == ReasonUsageLimit) {
+            result = RunUsageLimit;
+            break;
+        }
         if (should_stop(callbacks)) {
             result = RunCancelled;
             break;
